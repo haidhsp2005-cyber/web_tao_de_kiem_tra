@@ -168,8 +168,8 @@ def is_dry_or_simple_tf_stem(text: str, grade: str = "12", subject: str = "") ->
     g = str(grade).strip().lower().replace("lớp", "").replace("lop", "").strip()
     is_thpt = g in ("10", "11", "12", "thpt")
 
-    # Ngữ cảnh tối thiểu: THPT >= 30 từ, THCS >= 22 từ (tránh phá hỏng đề AI viết gọn 35-44 từ)
-    min_words = 30 if is_thpt else 22
+    # Ngữ cảnh tối thiểu: THPT >= 28 từ, THCS >= 20 từ
+    min_words = 28 if is_thpt else 20
     if len(words) < min_words:
         return True
 
@@ -1965,24 +1965,24 @@ def heal_tf_offline(
     subject_banks = {
         "hóa": [
             {
-                "question": "Về tính chất hóa học của kim loại, phi kim và các hợp chất vô cơ trong chương trình:",
+                "question": "Trong phòng thí nghiệm Hóa học, một kỹ thuật viên khảo sát tính chất hóa học và độ hoạt động của các kim loại gồm Natri ($Na$), Đồng ($Cu$), Nhôm ($Al$) và Sắt ($Fe$). Mẫu thí nghiệm được thử lần lượt với nước cất ở nhiệt độ phòng ($25^\\circ\\text{C}$), dung dịch muối $FeSO_4\\ 0{,}5\\text{M}$ và dung dịch axit $HNO_3$ đặc nguội để đánh giá khả năng phản ứng và ứng dụng vật liệu.",
                 "sub_items": [
-                    {"label": "a", "statement": "Kim loại kiềm phản ứng mãnh liệt với nước ở nhiệt độ phòng tạo dung dịch kiềm và giải phóng khí hidro.", "is_correct": True, "explanation": "Kim loại kiềm có tính khử rất mạnh."},
-                    {"label": "b", "statement": "Kim loại đồng đẩy được sắt ra khỏi dung dịch muối sắt(II) sunfat.", "is_correct": False, "explanation": "Đồng đứng sau sắt trong dãy hoạt động hóa học nên không thể đẩy Fe."},
-                    {"label": "c", "statement": "Nhôm và sắt bị thụ động hóa trong dung dịch axit nitric đặc nguội và axit sunfuric đặc nguội.", "is_correct": True, "explanation": "Tạo lớp màng oxit bền bảo vệ bề mặt kim loại."},
-                    {"label": "d", "statement": "Tất cả các kim loại kiềm thổ đều tan trong nước ở nhiệt độ thường tạo dung dịch bazơ mạnh.", "is_correct": False, "explanation": "Beri không phản ứng với nước, magie phản ứng rất chậm ở nhiệt độ thường."}
+                    {"label": "a", "statement": "Kim loại kiềm Natri ($Na$) phản ứng mãnh liệt với nước ở nhiệt độ phòng tạo dung dịch kiềm $NaOH$ và giải phóng khí $H_2$.", "is_correct": True, "explanation": "Kim loại kiềm có tính khử rất mạnh, tác dụng ngay với nước ở điều kiện thường."},
+                    {"label": "b", "statement": "Kim loại Đồng ($Cu$) đẩy được Sắt ($Fe$) ra khỏi dung dịch muối $FeSO_4$ tạo kết tủa sắt kim loại.", "is_correct": False, "explanation": "Đồng đứng sau Sắt trong dãy hoạt động hóa học nên không thể khử ion $Fe^{2+}$."},
+                    {"label": "c", "statement": "Nhôm ($Al$) và Sắt ($Fe$) bị thụ động hóa khi ngâm trong dung dịch $HNO_3$ đặc nguội hoặc $H_2SO_4$ đặc nguội.", "is_correct": True, "explanation": "Lớp màng oxit mỏng bền vững hình thành trên bề mặt bảo vệ kim loại không phản ứng tiếp."},
+                    {"label": "d", "statement": "Tất cả các kim loại kiềm thổ (nhóm IIA) đều phản ứng nhanh với nước ở $25^\\circ\\text{C}$ để tạo dung dịch bazơ tan.", "is_correct": False, "explanation": "Beri ($Be$) không phản ứng với nước, Magie ($Mg$) phản ứng rất chậm ở nhiệt độ thường."}
                 ],
-                "explanation": "Tính chất hóa học và dãy hoạt động hóa học của kim loại."
+                "explanation": "Tính chất hóa học, dãy điện hóa và hiện tượng thụ động hóa của kim loại."
             },
             {
-                "question": "Xét các phát biểu liên quan đến hóa học hữu cơ (este, cacbohidrat, amin, polime):",
+                "question": "Một nhà máy sản xuất hương liệu thực phẩm thực hiện phản ứng este hóa trong bình phản ứng 500 lít bằng cách đun nóng hỗn hợp ancol etylic ($C_2H_5OH$) và axit axetic ($CH_3COOH$) với xúc tác axit sunfuric đặc ($H_2SO_4$) ở $75^\\circ\\text{C}$. Sau khi tách chiết và tinh chế, sản phẩm thu được là etyl axetat ($CH_3COOC_2H_5$) có mùi thơm đặc trưng dùng trong công nghiệp thực phẩm.",
                 "sub_items": [
-                    {"label": "a", "statement": "Phản ứng este hóa giữa ancol etylic và axit axetic là phản ứng thuận nghịch cần xúc tác H2SO4 đặc.", "is_correct": True, "explanation": "Phản ứng este hóa là thuận nghịch, H2SO4 đặc xúc tác và hút nước."},
-                    {"label": "b", "statement": "Glucozơ và saccarozơ đều tham gia phản ứng tráng bạc với dung dịch AgNO3 trong NH3.", "is_correct": False, "explanation": "Saccarozơ không có nhóm CHO nên không tráng bạc."},
-                    {"label": "c", "statement": "Anilin tác dụng với nước brom tạo kết tủa trắng 2,4,6-tribromanilin.", "is_correct": True, "explanation": "Nhóm NH2 định hướng thế vào các vị trí ortho và para."},
-                    {"label": "d", "statement": "Poli(vinyl clorua) (PVC) được điều chế bằng phản ứng trùng hợp monome vinyl clorua.", "is_correct": True, "explanation": "Trùng hợp nối đôi C=C của CH2=CH-Cl."}
+                    {"label": "a", "statement": "Phản ứng este hóa giữa ancol etylic và axit axetic là phản ứng thuận nghịch, cần xúc tác $H_2SO_4$ đặc.", "is_correct": True, "explanation": "$H_2SO_4$ đặc vừa làm xúc tác vừa hút nước giúp chuyển dịch cân bằng theo chiều thuận."},
+                    {"label": "b", "statement": "Hiệu suất phản ứng este hóa giữa $CH_3COOH$ và $C_2H_5OH$ luôn đạt 100% khi dùng xúc tác axit.", "is_correct": False, "explanation": "Vì là phản ứng thuận nghịch nên hiệu suất không thể đạt 100% nếu không tách bớt sản phẩm."},
+                    {"label": "c", "statement": "Trong phân tử etyl axetat ($CH_3COOC_2H_5$), nhóm chức este là $-COO-$.", "is_correct": True, "explanation": "Cấu tạo etyl axetat gồm gốc axyl $CH_3COO-$ liên kết với gốc etyl $-C_2H_5$."},
+                    {"label": "d", "statement": "Khi thủy phân hoàn toàn etyl axetat trong dung dịch $NaOH$ đun nóng (phản ứng xà phòng hóa), sản phẩm thu được gồm muối natri axetat và ancol etylic.", "is_correct": True, "explanation": "Phản ứng xà phòng hóa este trong môi trường kiềm xảy ra một chiều tạo muối và ancol."}
                 ],
-                "explanation": "Kiến thức trọng tâm hóa học hữu cơ THPT."
+                "explanation": "Phản ứng este hóa, hiệu suất cân bằng hóa học và phản ứng xà phòng hóa."
             }
         ],
         "toán_9": [
@@ -2223,6 +2223,16 @@ def heal_tf_offline(
                     {"label": "d", "statement": "Thắng lợi của chiến dịch Điện Biên Phủ đã làm phá sản hoàn toàn kế hoạch Nava, giáng đòn quyết định buộc Pháp phải ký Hiệp định Giơ-ne-vơ năm 1954 về Đông Dương.", "is_correct": True, "explanation": "Chiến thắng Điện Biên Phủ tạo ưu thế đàm phán quyết định trên bàn ngoại giao Giơ-ne-vơ."}
                 ],
                 "explanation": "Chiến dịch lịch sử Điện Biên Phủ năm 1954 và nghệ thuật quân sự Việt Nam."
+            },
+            {
+                "question": "Trích đoạn Tuyên ngôn Độc lập (ngày 2/9/1945) do Chủ tịch Hồ Chí Minh đọc tại Quảng trường Ba Đình, Hà Nội: 'Nước Việt Nam có quyền hưởng tự do và độc lập, và sự thật đã thành một nước tự do độc lập. Toàn thể dân tộc Việt Nam quyết đem tất cả tinh thần và lực lượng, tính mạng và của cải để giữ vững quyền tự do, độc lập ấy!'",
+                "sub_items": [
+                    {"label": "a", "statement": "Bản Tuyên ngôn Độc lập được công bố tại Quảng trường Ba Đình ngày 2/9/1945 đã khai sinh ra nước Việt Nam Dân chủ Cộng hòa.", "is_correct": True, "explanation": "Sự kiện ngày 2/9/1945 chính thức khai sinh Nhà nước Việt Nam Dân chủ Cộng hòa."},
+                    {"label": "b", "statement": "Đoạn trích trên khẳng định quyết tâm bảo vệ nền độc lập dân tộc bằng sức mạnh đoàn kết của toàn thể dân tộc Việt Nam.", "is_correct": True, "explanation": "Lời thề quyết đem tinh thần, lực lượng, tính mạng, của cải để giữ vững quyền tự do, độc lập."},
+                    {"label": "c", "statement": "Tuyên ngôn Độc lập năm 1945 được ban hành sau thắng lợi của cuộc kháng chiến chống thực dân Pháp xâm lược kéo dài 9 năm.", "is_correct": False, "explanation": "Tuyên ngôn Độc lập ra đời sau thắng lợi của Cách mạng tháng Tám năm 1945, trước cuộc kháng chiến chống Pháp 1945-1954."},
+                    {"label": "d", "statement": "Văn kiện mang giá trị pháp lý quốc tế và tư tưởng nhân văn sâu sắc khi khẳng định quyền bình đẳng, quyền tự quyết của mọi dân tộc trên thế giới.", "is_correct": True, "explanation": "Mở đầu bằng việc trích dẫn Tuyên ngôn Độc lập Mỹ 1776 và Tuyên ngôn Nhân quyền và Dân quyền Pháp 1791."}
+                ],
+                "explanation": "Cách mạng tháng Tám 1945 và giá trị lịch sử của Tuyên ngôn Độc lập."
             }
         ],
         "địa": [
@@ -2235,6 +2245,16 @@ def heal_tf_offline(
                     {"label": "d", "statement": "Để nâng cao giá trị gia tăng của ngành công nghiệp nước ta trong giai đoạn tới, giải pháp đột phá là tập trung mở rộng tối đa các ngành khai thác tài nguyên thô và gia công thâm dụng lao động phổ thông.", "is_correct": False, "explanation": "Định hướng chiến lược là phát triển công nghiệp công nghệ cao, tự động hóa, chế biến chế tạo có hàm lượng giá trị gia tăng cao."}
                 ],
                 "explanation": "Chuyển dịch cơ cấu ngành kinh tế Việt Nam thời kỳ đổi mới và phát triển bền vững."
+            },
+            {
+                "question": "Theo số liệu thống kê về xuất nhập khẩu hàng hóa của Việt Nam giai đoạn 2015 - 2023 (Đơn vị: tỷ USD):\n- Năm 2015: Xuất khẩu đạt 162,0 tỷ USD; Nhập khẩu đạt 165,8 tỷ USD.\n- Năm 2020: Xuất khẩu đạt 282,6 tỷ USD; Nhập khẩu đạt 262,7 tỷ USD.\n- Năm 2023: Xuất khẩu đạt 355,5 tỷ USD; Nhập khẩu đạt 327,5 tỷ USD.",
+                "sub_items": [
+                    {"label": "a", "statement": "Tổng kim ngạch xuất nhập khẩu của Việt Nam liên tục tăng trưởng mạnh qua các năm từ 2015 đến 2023.", "is_correct": True, "explanation": "Tổng kim ngạch tăng từ 327,8 tỷ USD (2015) lên 683,0 tỷ USD (2023)."},
+                    {"label": "b", "statement": "Năm 2015, Việt Nam đạt trạng thái xuất siêu với giá trị thặng dư thương mại gần 4 tỷ USD.", "is_correct": False, "explanation": "Năm 2015, nhập khẩu (165,8) lớn hơn xuất khẩu (162,0), nên Việt Nam nhập siêu 3,8 tỷ USD."},
+                    {"label": "c", "statement": "Cán cân xuất nhập khẩu năm 2023 của Việt Nam đạt mức xuất siêu 28,0 tỷ USD.", "is_correct": True, "explanation": "355,5 - 327,5 = +28,0 tỷ USD."},
+                    {"label": "d", "statement": "Sự mở rộng các hiệp định thương mại tự do thế hệ mới (CPTPP, EVFTA) là động lực quan trọng thúc đẩy tăng trưởng xuất khẩu hàng hóa của Việt Nam.", "is_correct": True, "explanation": "Hội nhập kinh tế quốc tế giúp mở rộng thị trường và ưu đãi thuế quan cho hàng xuất khẩu."}
+                ],
+                "explanation": "Hoạt động ngoại thương và cán cân xuất nhập khẩu của Việt Nam."
             }
         ],
         "kinh tế": [
@@ -2437,17 +2457,27 @@ def heal_tf_offline(
         ]
     }
     
-    # Generic fallback bank
+    # Generic fallback bank (multiple distinct templates)
     default_bank = [
         {
-            "question": f"Trong một đề tài nghiên cứu ứng dụng thực tiễn môn {subject}, nhóm học sinh tiến hành khảo sát dữ liệu thực nghiệm và xây dựng mô hình phân tích để giải quyết vấn đề đặt ra. Dữ liệu thu thập được kiểm chứng độc lập qua các giai đoạn thử nghiệm có đối chứng.",
+            "question": f"Trong một dự án nghiên cứu thực nghiệm môn {subject} (Khối {grade}), nhóm nghiên cứu thu thập bộ dữ liệu gồm 120 mẫu đo độc lập theo hai giai đoạn đối chứng trước và sau khi áp dụng quy trình cải tiến kỹ thuật. Kết quả cho thấy sai số đo giảm từ 8,5% xuống còn 2,1% và hiệu suất vận hành tăng 24%.",
             "sub_items": [
                 {"label": "a", "statement": "Dữ liệu thực nghiệm ban đầu cần được thu thập theo phương pháp khoa học chuẩn xác để đảm bảo tính khách quan của mô hình.", "is_correct": True, "explanation": "Thu thập dữ liệu chuẩn xác là nền tảng của mọi nghiên cứu khoa học thực nghiệm."},
-                {"label": "b", "statement": "Mô hình ứng dụng có thể bỏ qua bước kiểm chứng giả thuyết mà vẫn đảm bảo độ tin cậy tuyệt đối khi đưa vào thực tiễn.", "is_correct": False, "explanation": "Mọi mô hình khoa học bắt buộc phải trải qua bước kiểm định và thẩm định trước khi ứng dụng."},
-                {"label": "c", "statement": "Việc so sánh kết quả tính toán định lượng của mô hình với số liệu thực tế giúp phát hiện và hiệu chỉnh các sai số hệ thống.", "is_correct": True, "explanation": "Đối chiếu thực nghiệm cho phép tối ưu hóa các tham số của mô hình."},
+                {"label": "b", "statement": "Mô hình ứng dụng có thể bỏ qua bước kiểm chứng đối chứng mà vẫn đảm bảo độ tin cậy tuyệt đối khi đưa vào thực tiễn.", "is_correct": False, "explanation": "Mọi mô hình khoa học bắt buộc phải trải qua bước kiểm định và đối chứng trước khi ứng dụng."},
+                {"label": "c", "statement": "Việc so sánh sai số trước (8,5%) và sau cải tiến (2,1%) giúp định lượng rõ hiệu quả của giải pháp kỹ thuật áp dụng.", "is_correct": True, "explanation": "Đối chiếu thực nghiệm cho phép đánh giá chính xác mức độ cải thiện của mô hình."},
                 {"label": "d", "statement": "Để giải quyết triệt để vấn đề thực tiễn, việc kết hợp kiến thức liên môn và đánh giá tác động nhiều chiều là giải pháp khoa học tối ưu.", "is_correct": True, "explanation": "Tư duy liên môn và đánh giá toàn diện giúp giải pháp có tính khả thi và bền vững cao."}
             ],
             "explanation": f"Bài toán phương pháp luận nghiên cứu và ứng dụng thực tiễn môn {subject}."
+        },
+        {
+            "question": f"Tại hội thảo chuyên đề môn {subject} dành cho học sinh lớp {grade}, ban tổ chức công bố báo cáo tổng kết gồm 3 chỉ tiêu đánh giá: mức độ hoàn thành mục tiêu (đạt 92%), tỉ lệ tối ưu nguồn lực (tăng 18% so với năm trước) và mức độ tuân thủ quy chuẩn an toàn (đạt 100%). Các đại biểu thảo luận giải pháp nhân rộng mô hình.",
+            "sub_items": [
+                {"label": "a", "statement": "Báo cáo tổng kết sử dụng các chỉ số định lượng cụ thể (92%, 18%, 100%) làm cơ sở đánh giá khách quan.", "is_correct": True, "explanation": "Các số liệu đo lường cụ thể giúp việc đánh giá minh bạch và có căn cứ."},
+                {"label": "b", "statement": "Chỉ tiêu tuân thủ quy chuẩn an toàn đạt 100% cho thấy không cần duy trì công tác kiểm tra, giám sát ở các giai đoạn tiếp theo.", "is_correct": False, "explanation": "Công tác kiểm tra định kỳ vẫn bắt buộc để duy trì tính an toàn và phòng ngừa rủi ro phát sinh."},
+                {"label": "c", "statement": "Tỉ lệ tối ưu nguồn lực tăng 18% phản ánh sự cải tiến tích cực về phương pháp tổ chức và quy trình thực hiện.", "is_correct": True, "explanation": "Tối ưu nguồn lực giúp giảm lãng phí và nâng cao hiệu quả chung."},
+                {"label": "d", "statement": "Khi nhân rộng mô hình sang đơn vị khác, cần điều chỉnh linh hoạt các thông số sao cho phù hợp với điều kiện thực tế tại địa phương.", "is_correct": True, "explanation": "Mỗi địa bàn có đặc thù riêng nên cần thích ứng linh hoạt khi triển khai."}
+            ],
+            "explanation": f"Đánh giá chỉ tiêu định lượng và giải pháp triển khai thực tiễn môn {subject}."
         }
     ]
 
@@ -3101,7 +3131,7 @@ QUY TẮC THẨM ĐỊNH, GIẢI ĐỘC LẬP VÀ SỬA CHỮA:
 
     for active_key in keys_pool:
         try:
-            chosen_model = model if model and model not in ("auto", "default", "") else "auto"
+            chosen_model = model if model and model not in ("auto", "default", "") else "gemini-3.5-flash-lite"
             if provider == "openai":
                 raw_res = await generate_with_openai(auditor_prompt, active_key, model if model != "auto" else "gpt-4o-mini")
             else:
@@ -3276,7 +3306,7 @@ async def audit_and_verify_exam(
     has_defects = len(defective_p1) > 0 or len(defective_p2) > 0 or len(defective_p3) > 0
     if effective_keys and has_defects:
         try:
-            # Giới hạn timeout 7 giây để ngăn chặn triệt để lỗi 504 Gateway Timeout trên Vercel
+            # Giới hạn timeout 10 giây để vừa đủ AI Auditor phản biện nhanh, vừa chống 504 Gateway Timeout
             exam, ai_notes = await asyncio.wait_for(
                 run_ai_auditor_healing(
                     exam=exam,
@@ -3288,7 +3318,7 @@ async def audit_and_verify_exam(
                     provider=provider,
                     model=model
                 ),
-                timeout=7.0
+                timeout=10.0
             )
             notes.extend(ai_notes)
         except Exception as e:

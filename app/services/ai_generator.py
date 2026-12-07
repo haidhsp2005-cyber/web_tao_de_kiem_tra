@@ -45,7 +45,10 @@ CẤU TRÚC ĐỀ THEO SỐ LƯỢNG YÊU CẦU:
     + TUYỆT ĐỐI KHÔNG SỬ DỤNG các phương án dạng: "Tất cả các phương án trên đều đúng", "Tất cả các đáp án đều sai", "Không có đáp án nào đúng", "Cả A và B đều đúng" vì đề thi sẽ được xáo trộn ngẫu nhiên vị trí các phương án A, B, C, D. Tất cả 4 phương án phải là các mệnh đề hoặc giá trị độc lập, cụ thể.
 - PHẦN II: Câu trắc nghiệm Đúng / Sai theo NGỮ CẢNH TÌNH HUỐNG THỰC TIỄN (Context-based / Case study). Số lượng yêu cầu: {num_part2} câu (khóa 'part2_tf'). Nếu {num_part2} = 0 thì để mảng rỗng [].
   * QUY CHUẨN ĐẶC BIỆT NÂNG CAO ĐỘ HẤP DẪN & Ý NGHĨA THỰC TIỄN CHO PHẦN II:
-    + ĐỀ BÀI DẪN ('question'): BẮT BUỘC LÀ MỘT BÀI TOÁN TÌNH HUỐNG THỰC TẾ / NGỮ CẢNH DỰ ÁN / THÍ NGHIỆM / ĐOẠN MÃ NGUỒN / BẢNG SỐ LIỆU / ĐOẠN TRÍCH TƯ LIỆU SỬ LIỆU - PHÁP LÝ (Độ dài từ 50 đến 120 từ).
+    + ĐỀ BÀI DẪN ('question'): BẮT BUỘC LÀ MỘT BÀI TOÁN TÌNH HUỐNG THỰC TẾ CHUYÊN SÂU / NGỮ CẢNH DỰ ÁN / THÍ NGHIỆM / ĐOẠN MÃ NGUỒN / BẢNG SỐ LIỆU / ĐOẠN TRÍCH TƯ LIỆU SỬ LIỆU - PHÁP LÝ (Độ dài từ 55 đến 120 từ).
+    + 🚨 CHỐNG NGỮ CẢNH ĐƠN GIẢN & LẶP MÔ-TÍP:
+      - Mỗi câu Phần II BẮT BUỘC chứa ít nhất 2 dữ kiện kỹ thuật/định lượng cụ thể (thông số đo đạc, bảng số liệu, hàm số, cấu hình phần cứng/mạng, đoạn mã lệnh/HTML/SQL, ngày tháng/văn kiện, hoặc điều khoản pháp lý) để 4 ý a, b, c, d khai thác tính toán/phân tích sâu — TUYỆT ĐỐI KHÔNG viết tình huống kể lể sơ sài kiểu 'Bạn An mở Google tìm tài liệu...', 'Cô giáo tạo thư mục Google Drive...', 'Một nhóm học sinh thảo luận về...'.
+      - CẤM lặp lại cùng một mở đầu hoặc cùng một nhân vật ('Bạn An', 'Nhóm bạn Nam', 'Một doanh nghiệp sản xuất thiết bị điện tử', 'Bác nông dân') giữa các câu trong cùng một đề hay qua các lần tạo đề!
       - Môn Tin học (Đặc biệt khối 12):
         * Bối cảnh dự án CNTT thực tiễn: Ứng dụng AI phân loại ảnh/nhận diện giọng nói/xe tự hành; Triển khai hệ thống mạng LAN doanh nghiệp với Switch/Router/Modem và chia sẻ tệp kế toán phân quyền Read/Write; Thiết kế website trường học/cửa hàng trực tuyến với đoạn mã HTML cấu trúc `<table>`, danh sách `<ol>/<ul>`, CSS `style` định dạng màu sắc/phông chữ; An toàn không gian mạng (phòng chống tấn công lừa đảo Phishing, mã độc tống tiền Ransomware, sao lưu dữ liệu Backup định kỳ, bảo vệ thông tin cá nhân theo Nghị định 13/2023/NĐ-CP).
         * TUYỆT ĐỐI BÁM SÁT ĐÚNG CHỦ ĐỀ CỦA MA TRẬN VÀ TÀI LIỆU ĐÍNH KÈM: CHỈ sử dụng CSDL hoặc Python KHI VÀ CHỈ KHI ma trận hoặc tài liệu yêu cầu. TUYỆT ĐỐI KHÔNG tự ý đưa CSDL hoặc Python vào nếu ma trận không có hoặc thuộc học kì chưa học.
@@ -3947,9 +3950,19 @@ def _build_part2_diversity_hint(subject: str, grade: str, num_part2: int) -> str
             "tình huống pháp lý - văn hóa ứng xử đời sống đương đại",
         ]
     picks = random.sample(pool, min(len(pool), max(2, num_part2)))
+    formats = [
+        "Bảng số liệu / thông số kỹ thuật thực tế",
+        "Báo cáo sự cố / kiểm định hiện trường",
+        "Đoạn mã / cấu hình / quy trình vận hành",
+        "Bài toán mô hình hóa tối ưu / dự báo"
+    ]
+    random.shuffle(formats)
     return (
-        "- GỢI Ý ĐA DẠNG HÓA BỐI CẢNH PHẦN II (mỗi câu 1 lĩnh vực khác hẳn nhau, TUYỆT ĐỐI KHÔNG lặp lại bối cảnh giữa các câu hay chép lại ví dụ mẫu): "
-        + "; ".join(f"Câu {i+1}: [{p}]" for i, p in enumerate(picks[:num_part2]))
+        "- GỢI Ý ĐA DẠNG HÓA BỐI CẢNH & HÌNH THỨC PHẦN II (mỗi câu 1 lĩnh vực & cấu trúc trình bày khác hẳn nhau, TUYỆT ĐỐI KHÔNG mở đầu bằng 'Bạn An...', 'Nhóm bạn Nam...', 'Một doanh nghiệp sản xuất thiết bị điện tử...'): "
+        + "; ".join(
+            f"Câu {i+1}: [{picks[i]} — Hình thức: {formats[i % len(formats)]}]"
+            for i in range(min(num_part2, len(picks)))
+        )
         + ".\n"
     )
 
@@ -4018,7 +4031,7 @@ async def generate_exam(request: GenerateRequest) -> ExamStructure:
                 f"    - CỔNG LOGIC: Các câu hỏi về cổng logic (AND, OR, NOT, XOR), bảng chân lý, mạch logic, CPU, RAM, ROM BẮT BUỘC gán vào Bài 4 (Bên trong máy tính). Bài 5 chỉ hỏi về cổng kết nối vật lý (HDMI, VGA, USB, DisplayPort) và ngắt kết nối an toàn.\n"
                 f"    - PHẦN II (Đúng/Sai): 4 câu tình huống bám sát 4 bài thực hành: Bài 2, Bài 3, Bài 6, Bài 7 (mỗi câu 4 ý: 2 Biết, 1 Hiểu, 1 Vận dụng).\n"
                 f"    - PHẦN IV (Tự luận): Câu 1 là Bài 4 (Bên trong máy tính) ở mức THÔNG HIỂU (1.0 điểm); Câu 2 là Bài 9 (Giao tiếp an toàn trên Internet) ở mức VẬN DỤNG (1.0 điểm).\n"
-            ) if str(request.grade).strip().lower().replace("lớp", "").replace("lop", "") == "11" else "")
+            ) if (str(request.grade).strip().lower().replace("lớp", "").replace("lop", "") == "11" and request.matrix_spec is not None) else "")
         )
     if "toán" in request.subject.lower():
         g_check = str(request.grade).strip().lower().replace("lớp", "").replace("lop", "").strip()
