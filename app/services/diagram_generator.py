@@ -998,7 +998,7 @@ def auto_attach_diagrams_to_exam(exam: Any) -> Any:
                                 q, _, _ = heal_quartic_graph_mcq(q)
                             except Exception:
                                 pass
-                        elif "phân thức" in q_text or "tiệm cận" in q_text or "hữu tỉ" in q_text or (("cx + d" in q_text or "cx+d" in q_text) and "x^3" not in q_text):
+                        elif ("phân thức" in q_text or "hữu tỉ" in q_text or (("cx + d" in q_text or "cx+d" in q_text) and "x^3" not in q_text)) and "x^2" not in q_text and "tiệm cận xiên" not in q_text:
                             b64, cap = draw_rational_graph(caption="Hình: Đồ thị hàm phân thức hữu tỉ")
                             q.image_base64 = b64
                             q.image_caption = cap

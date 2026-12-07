@@ -702,15 +702,22 @@ def heal_cubic_graph_mcq(q: Part1Question) -> Tuple[Part1Question, bool, str]:
     q_lower = (q.question or "").lower()
     caption_lower = (getattr(q, "image_caption", "") or "").lower()
     
-    is_graph_q = any(k in q_lower for k in ["đồ thị", "đường cong", "hình vẽ", "hình bên", "hình dưới"]) or "đồ thị" in caption_lower
-    if not is_graph_q:
+    # Chỉ xử lý nếu thực sự là câu hỏi nhận dạng hàm số TỪ HÌNH VẼ ĐỒ THỊ (không bao giờ đụng vào câu hỏi tìm tiệm cận/tiếp tuyến/tính toán từ công thức sẵn)
+    has_visual_ref = any(k in q_lower for k in [
+        "hình vẽ", "hình bên", "hình dưới", "như hình", "hình sau",
+        "đường cong trong hình", "đồ thị ở hình", "đồ thị như hình", "đồ thị sau đây là của"
+    ]) or (bool(getattr(q, "image_base64", None)) and "đồ thị hàm số bậc ba" in caption_lower)
+    if not has_visual_ref:
         return q, False, ""
-        
+
+    is_excluded_topic = any(k in q_lower for k in [
+        "tiệm cận", "tiếp tuyến", "giao điểm", "đồng biến", "nghịch biến", "cực đại", "cực tiểu", "giá trị lớn nhất", "giá trị nhỏ nhất"
+    ])
+    if is_excluded_topic or "trùng phương" in q_lower or "bậc bốn" in q_lower or "phân thức" in q_lower:
+        return q, False, ""
+
     is_cubic = "bậc ba" in q_lower or "bậc ba" in caption_lower or "ax^3" in q_lower or "x^3" in q_lower or any("x^3" in (o.text or "").lower() or "x^{3}" in (o.text or "").lower() for o in q.options)
-    if "trùng phương" in q_lower or "bậc bốn" in q_lower or "phân thức" in q_lower or "tiệm cận" in q_lower:
-        return q, False, ""
-        
-    is_identify = any(k in q_lower for k in ["hàm số nào", "đồ thị của hàm số nào", "bảng biến thiên", "đường cong trong hình"]) or any(re.search(r"y\s*=", (o.text or "")) for o in q.options)
+    is_identify = any(k in q_lower for k in ["hàm số nào", "đồ thị của hàm số nào", "bảng biến thiên của hàm số nào", "đường cong trong hình"])
     if not (is_cubic and is_identify):
         return q, False, ""
         
@@ -772,15 +779,21 @@ def heal_quartic_graph_mcq(q: Part1Question) -> Tuple[Part1Question, bool, str]:
     q_lower = (q.question or "").lower()
     caption_lower = (getattr(q, "image_caption", "") or "").lower()
     
-    is_graph_q = any(k in q_lower for k in ["đồ thị", "đường cong", "hình vẽ", "hình bên", "hình dưới"]) or "đồ thị" in caption_lower
-    if not is_graph_q:
+    has_visual_ref = any(k in q_lower for k in [
+        "hình vẽ", "hình bên", "hình dưới", "như hình", "hình sau",
+        "đường cong trong hình", "đồ thị ở hình", "đồ thị như hình", "đồ thị sau đây là của"
+    ]) or (bool(getattr(q, "image_base64", None)) and "trùng phương" in caption_lower)
+    if not has_visual_ref:
         return q, False, ""
-        
+
+    is_excluded_topic = any(k in q_lower for k in [
+        "tiệm cận", "tiếp tuyến", "giao điểm", "đồng biến", "nghịch biến", "cực đại", "cực tiểu", "giá trị lớn nhất", "giá trị nhỏ nhất"
+    ])
+    if is_excluded_topic or "bậc ba" in q_lower or "phân thức" in q_lower:
+        return q, False, ""
+
     is_quartic = "trùng phương" in q_lower or "trùng phương" in caption_lower or "bậc bốn" in q_lower or "bậc bốn" in caption_lower or any("x^4" in (o.text or "").lower() or "x^{4}" in (o.text or "").lower() for o in q.options)
-    if "bậc ba" in q_lower or "phân thức" in q_lower:
-        return q, False, ""
-        
-    is_identify = any(k in q_lower for k in ["hàm số nào", "đồ thị của hàm số nào", "đường cong trong hình"]) or any(re.search(r"y\s*=", (o.text or "")) for o in q.options)
+    is_identify = any(k in q_lower for k in ["hàm số nào", "đồ thị của hàm số nào", "đường cong trong hình"])
     if not (is_quartic and is_identify):
         return q, False, ""
         
@@ -844,15 +857,24 @@ def heal_rational_graph_mcq(q: Part1Question) -> Tuple[Part1Question, bool, str]
     q_lower = (q.question or "").lower()
     caption_lower = (getattr(q, "image_caption", "") or "").lower()
     
-    is_graph_q = any(k in q_lower for k in ["đồ thị", "đường cong", "hình vẽ", "hình bên", "hình dưới"]) or "đồ thị" in caption_lower
-    if not is_graph_q:
+    # Chỉ xử lý câu hỏi NHẬN DẠNG ĐỒ THỊ HÀM PHÂN THỨC NHẤT BIẾN từ hình vẽ.
+    # Tuyệt đối KHÔNG chạm vào câu hỏi tìm tiệm cận đứng/ngang/xiên hoặc câu hỏi đã cho sẵn công thức hàm số (đặc biệt hàm bậc 2/bậc 1 có x^2)!
+    has_visual_ref = any(k in q_lower for k in [
+        "hình vẽ", "hình bên", "hình dưới", "như hình", "hình sau",
+        "đường cong trong hình", "đồ thị ở hình", "đồ thị như hình", "đồ thị sau đây là của"
+    ]) or (bool(getattr(q, "image_base64", None)) and "phân thức" in caption_lower)
+    if not has_visual_ref:
         return q, False, ""
-        
-    is_rational = "phân thức" in q_lower or "phân thức" in caption_lower or "tiệm cận" in q_lower or "hữu tỉ" in q_lower or any("\\frac" in (o.text or "") or "/" in (o.text or "") for o in q.options)
-    if "bậc ba" in q_lower or "trùng phương" in q_lower:
+
+    is_excluded_topic = any(k in q_lower for k in [
+        "tiệm cận xiên", "tiệm cận đứng", "tiệm cận ngang", "tìm phương trình đường tiệm cận",
+        "phương trình đường tiệm cận", "tiếp tuyến", "x^2", "x^{2}", "bậc ba", "trùng phương"
+    ])
+    if is_excluded_topic:
         return q, False, ""
-        
-    is_identify = any(k in q_lower for k in ["hàm số nào", "đồ thị của hàm số nào", "đường cong trong hình"]) or any(re.search(r"y\s*=", (o.text or "")) for o in q.options)
+
+    is_rational = "phân thức" in q_lower or "phân thức" in caption_lower or "hữu tỉ" in q_lower or any("\\frac" in (o.text or "") for o in q.options)
+    is_identify = any(k in q_lower for k in ["hàm số nào", "đồ thị của hàm số nào", "đường cong trong hình"])
     if not (is_rational and is_identify):
         return q, False, ""
         
