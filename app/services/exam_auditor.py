@@ -1,7 +1,8 @@
 import asyncio
+import random
 import re
 import json
-from typing import List, Dict, Any, Tuple, Optional
+from typing import List, Dict, Any, Tuple, Optional, Set
 from .models import ExamStructure, Part1Question, Part2Question, Part3Question, Part4EssayQuestion, Option, SubItem, AuditReport
 from .explanation_sync import (
     extract_concluded_letter,
@@ -167,15 +168,26 @@ def is_dry_or_simple_tf_stem(text: str, grade: str = "12", subject: str = "") ->
     g = str(grade).strip().lower().replace("lớp", "").replace("lop", "").strip()
     is_thpt = g in ("10", "11", "12", "thpt")
 
-    # Bắt buộc độ dài ngữ cảnh: THPT tối thiểu 45 từ, THCS tối thiểu 30 từ
-    min_words = 45 if is_thpt else 30
+    # Ngữ cảnh tối thiểu: THPT >= 30 từ, THCS >= 22 từ (tránh phá hỏng đề AI viết gọn 35-44 từ)
+    min_words = 30 if is_thpt else 22
     if len(words) < min_words:
         return True
 
     clean_lower = clean.lower()
-    for pat in DRY_TF_PATTERNS:
-        if re.search(pat, clean_lower):
-            return True
+    # Chỉ coi các cụm mở đầu/kết thúc dạng 'xét tính đúng sai' là khô khan nếu câu dẫn ngắn (< 35 từ)
+    # hoặc câu dẫn BẮT ĐẦU trực tiếp bằng các cụm lý thuyết suông này.
+    dry_prefixes = (
+        "xét các phát biểu",
+        "xét tính đúng sai",
+        "cho các khẳng định",
+        "khẳng định nào sau đây",
+        "các phát biểu sau đúng hay sai",
+        "về khái niệm và đặc trưng",
+    )
+    if clean_lower.startswith(dry_prefixes) or len(words) < 35:
+        for pat in DRY_TF_PATTERNS:
+            if re.search(pat, clean_lower):
+                return True
 
     # CẤM các mô típ ấu trĩ, tiểu học (mảnh vườn, bác nông dân, chi phí 20.000đ...) trên MỌI khối lớp từ THCS đến THPT
     for pat in SIMPLISTIC_THPT_TF_PATTERNS:
@@ -1580,7 +1592,9 @@ def auto_heal_math_questions(exam: ExamStructure) -> Tuple[ExamStructure, List[s
             if len(new_key) > 8:
                 seen_mcq_keys.add(new_key)
 
-        # 2. Rà soát Phần II (Đúng/Sai): Loại bỏ mệnh đề vượt cấp và lệch pha ngữ cảnh
+        # 2. Rà soát Phần II (Đúng/Sai): Chỉ thay offline ngay đối với lỗi vượt cấp/lệch pha nặng hoặc trùng lặp nội bộ;
+        # còn trường hợp chỉ thiếu độ dài ngữ cảnh sẽ để AI Auditor nâng cấp trước.
+        seen_tf_keys = set()
         for idx, q in enumerate(exam.part2_tf):
             out_scope, reason = is_math_out_of_scope_for_grade(q.question, exam_grade)
             if not out_scope:
@@ -1589,13 +1603,24 @@ def auto_heal_math_questions(exam: ExamStructure) -> Tuple[ExamStructure, List[s
                     if out_scope:
                         break
             if not out_scope:
-                defective, d_reason = is_tf_defective(q, grade=exam_grade)
-                if defective:
-                    out_scope, reason = True, d_reason
+                stem_bad, stem_r = is_question_stem_defective(q.question)
+                ctx_bad, ctx_r = is_tf_context_mismatched(q.question, q.sub_items or [])
+                if stem_bad or ctx_bad or not q.sub_items or len(q.sub_items) != 4:
+                    out_scope, reason = True, (stem_r or ctx_r or "Số lượng mệnh đề không đủ 4")
 
-            if out_scope:
-                exam.part2_tf[idx] = heal_tf_offline(q, exam.subject, idx, grade=exam_grade)
+            tf_key = re.sub(r"\s+", " ", (q.question or "").strip().lower())[:70]
+            is_dup_tf = len(tf_key) > 15 and tf_key in seen_tf_keys
+
+            if out_scope or is_dup_tf:
+                exam.part2_tf[idx] = heal_tf_offline(
+                    q, exam.subject, idx, grade=exam_grade,
+                    used_stems=seen_tf_keys, force_replace=is_dup_tf
+                )
                 notes.append(f"Câu {q.id} (Phần II): Đã chuẩn hóa bài toán tình huống thực tế và 4 mệnh đề Đúng/Sai đồng bộ chuẩn chương trình lớp {exam_grade}.")
+
+            final_tf_key = re.sub(r"\s+", " ", (exam.part2_tf[idx].question or "").strip().lower())[:70]
+            if len(final_tf_key) > 15:
+                seen_tf_keys.add(final_tf_key)
 
         # 3. Rà soát Phần III (Trả lời ngắn): Loại bỏ câu hỏi vượt cấp
         for idx, q in enumerate(exam.part3_short):
@@ -1926,7 +1951,14 @@ def heal_mcq_offline(q: Part1Question, subject: str, index: int = 0, grade: str 
     q.explanation = synchronize_mcq_explanation_with_answer(q.explanation or "Phương án đúng đã được kiểm định.", q.answer)
     return q
 
-def heal_tf_offline(q: Part2Question, subject: str, index: int = 0, grade: str = "12") -> Part2Question:
+def heal_tf_offline(
+    q: Part2Question,
+    subject: str,
+    index: int = 0,
+    grade: str = "12",
+    used_stems: Optional[Set[str]] = None,
+    force_replace: bool = False
+) -> Part2Question:
     sub_lower = subject.lower()
     is_grade_9 = str(grade).strip().lower() in ["9", "thcs", "8", "7", "6", "lớp 9", "lop 9"]
     
@@ -2017,6 +2049,16 @@ def heal_tf_offline(q: Part2Question, subject: str, index: int = 0, grade: str =
                     {"label": "d", "statement": "Nếu tháng 6 gia đình bạn An tăng cường tiết kiệm và chỉ dùng 10 m3 thì số tiền nước giảm được hơn 50% so với tháng 5.", "is_correct": True, "explanation": "Tháng 6 trả 60.000 đ; giảm 124.000 - 60.000 = 64.000 đ, chiếm 64/124 ≈ 51,6% > 50%."}
                 ],
                 "explanation": "Ứng dụng tỉ số và số học vào bài toán tính tiền nước lũy tiến thực tế."
+            },
+            {
+                "question": "Một cửa hàng sách triển khai chương trình khuyến mãi đầu năm học: giảm 20% giá bìa cho tất cả các bộ sách tham khảo và tặng thêm một voucher 15.000 đồng áp dụng cho hóa đơn từ 200.000 đồng trở lên (sau khi đã giảm 20%). Bạn Minh chọn mua 3 cuốn sách có giá bìa ban đầu lần lượt là 80.000 đồng, 95.000 đồng và 125.000 đồng.",
+                "sub_items": [
+                    {"label": "a", "statement": "Tổng giá bìa ban đầu của cả 3 cuốn sách bạn Minh chọn mua là 300.000 đồng.", "is_correct": True, "explanation": "80.000 + 95.000 + 125.000 = 300.000 đồng."},
+                    {"label": "b", "statement": "Số tiền phải trả sau khi được giảm 20% giá bìa (chưa trừ voucher) là 240.000 đồng.", "is_correct": True, "explanation": "300.000 * 80% = 240.000 đồng."},
+                    {"label": "c", "statement": "Đơn hàng của bạn Minh không đủ điều kiện nhận thêm voucher giảm 15.000 đồng.", "is_correct": False, "explanation": "Sau giảm 20% còn 240.000 đồng >= 200.000 đồng nên đủ điều kiện áp dụng voucher."},
+                    {"label": "d", "statement": "Tổng số tiền thực tế cuối cùng bạn Minh phải thanh toán là 225.000 đồng.", "is_correct": True, "explanation": "240.000 - 15.000 = 225.000 đồng."}
+                ],
+                "explanation": "Bài toán tỉ số phần trăm và mua sắm thực tế."
             }
         ],
         "toán_10": [
@@ -2029,6 +2071,26 @@ def heal_tf_offline(q: Part2Question, subject: str, index: int = 0, grade: str =
                     {"label": "d", "statement": "Trong khoảng thời gian từ $t = 1\\text{ s}$ đến $t = 3\\text{ s}$, độ cao của quả bóng luôn lớn hơn hoặc bằng $3\\text{ m}$.", "is_correct": True, "explanation": "$-t^2 + 4t \\ge 3 \\Leftrightarrow t^2 - 4t + 3 \\le 0 \\Leftrightarrow 1 \\le t \\le 3$."}
                 ],
                 "explanation": "Ứng dụng tam thức bậc hai và hàm số bậc hai vào quỹ đạo chuyển động thực tế."
+            },
+            {
+                "question": "Một phân xưởng cơ khí dự định sản xuất hai dòng sản phẩm A và B trên hai máy cắt và máy lắp ráp. Để làm 1 sản phẩm A cần 2 giờ máy cắt và 1 giờ máy lắp ráp; để làm 1 sản phẩm B cần 1 giờ máy cắt và 2 giờ máy lắp ráp. Mỗi ngày máy cắt chạy tối đa 8 giờ, máy lắp ráp chạy tối đa 8 giờ. Gọi $x, y \\ge 0$ lần lượt là số sản phẩm A và B sản xuất trong ngày, lợi nhuận mỗi sản phẩm A là 3 triệu đồng và B là 4 triệu đồng.",
+                "sub_items": [
+                    {"label": "a", "statement": "Hệ bất phương trình ràng buộc thời gian hoạt động của hai máy là $\\begin{cases} 2x + y \\le 8 \\\\ x + 2y \\le 8 \\\\ x \\ge 0, y \\ge 0 \\end{cases}$.", "is_correct": True, "explanation": "Tổng thời gian trên từng máy không vượt quá 8 giờ/ngày."},
+                    {"label": "b", "statement": "Cặp số $(x; y) = (3; 3)$ thuộc miền nghiệm của hệ bất phương trình trên.", "is_correct": False, "explanation": "Thay $x=3, y=3$: $2(3)+3 = 9 > 8$ nên không thỏa mãn điều kiện máy cắt."},
+                    {"label": "c", "statement": "Hàm mục tiêu biểu diễn tổng lợi nhuận thu được trong ngày (đơn vị: triệu đồng) là $F(x; y) = 3x + 4y$.", "is_correct": True, "explanation": "Lợi nhuận từ $x$ sản phẩm A và $y$ sản phẩm B là $3x + 4y$."},
+                    {"label": "d", "statement": "Lợi nhuận tối đa phân xưởng có thể thu được mỗi ngày không vượt quá 20 triệu đồng.", "is_correct": True, "explanation": "Tại các đỉnh miền nghiệm $(0;0), (4;0), (0;4), (8/3; 8/3)$, giá trị lớn nhất là $F(8/3; 8/3) = 56/3 \\approx 18{,}67 < 20$ triệu."}
+                ],
+                "explanation": "Ứng dụng hệ bất phương trình bậc nhất hai ẩn vào bài toán tối ưu sản xuất."
+            },
+            {
+                "question": "Để đo chiều rộng của một khúc sông chảy thẳng mà không cần băng qua sông, một nhóm học sinh đo đạc từ hai điểm quan sát $A$ và $B$ nằm dọc cùng một bờ sông cách nhau $AB = 50\\text{ m}$ hướng về một cột mốc $C$ bên bờ đối diện. Kết quả đo bằng giác kế cho thấy $\\widehat{CAB} = 60^\\circ$ và $\\widehat{CBA} = 45^\\circ$.",
+                "sub_items": [
+                    {"label": "a", "statement": "Số đo góc $\\widehat{ACB}$ của tam giác $ABC$ bằng $75^\\circ$.", "is_correct": True, "explanation": "$\\widehat{ACB} = 180^\\circ - 60^\\circ - 45^\\circ = 75^\\circ$."},
+                    {"label": "b", "statement": "Áp dụng định lý sin trong tam giác $ABC$, ta có $AC = \\frac{50 \\cdot \\sin 45^\\circ}{\\sin 75^\\circ}$.", "is_correct": True, "explanation": "Theo định lý sin: $\\frac{AC}{\\sin B} = \\frac{AB}{\\sin C}$."},
+                    {"label": "c", "statement": "Chiều rộng của khúc sông (khoảng cách từ $C$ đến đường thẳng $AB$) lớn hơn $40\\text{ m}$.", "is_correct": False, "explanation": "$h = AC \\cdot \\sin 60^\\circ = \\frac{50 \\sin 45^\\circ \\sin 60^\\circ}{\\sin 75^\\circ} \\approx 31{,}7\\text{ m} < 40\\text{ m}$."},
+                    {"label": "d", "statement": "Khoảng cách $BC$ dài hơn khoảng cách $AC$ do $\\widehat{CAB} > \\widehat{CBA}$.", "is_correct": True, "explanation": "Trong một tam giác, cạnh đối diện góc lớn hơn thì lớn hơn ($BC$ đối diện góc $60^\\circ$, $AC$ đối diện góc $45^\\circ$)."}
+                ],
+                "explanation": "Ứng dụng định lý sin và hệ thức lượng trong tam giác vào đo đạc thực tế."
             }
         ],
         "toán_11": [
@@ -2041,6 +2103,26 @@ def heal_tf_offline(q: Part2Question, subject: str, index: int = 0, grade: str =
                     {"label": "d", "statement": "Sau 10 năm gửi tiết kiệm, số tiền bác Bình thu về lớn hơn 170 triệu đồng (biết $1{,}06^{10} \\approx 1{,}7908$).", "is_correct": True, "explanation": "$S_{10} = 100 \\times 1{,}7908 = 179{,}08$ triệu đồng $> 170$ triệu đồng."}
                 ],
                 "explanation": "Ứng dụng cấp số nhân vào bài toán tài chính và lãi kép ngân hàng."
+            },
+            {
+                "question": "Một rạp chiếu phim thiết kế khu vực khán đài gồm 20 hàng ghế xếp theo quy luật: hàng đầu tiên có 18 ghế, và mỗi hàng phía sau đều có nhiều hơn hàng ngay trước đó 2 ghế. Ban tổ chức cần tính toán sức chứa của rạp để phục vụ bán vé cho một buổi công chiếu đặc biệt.",
+                "sub_items": [
+                    {"label": "a", "statement": "Số ghế ở mỗi hàng lập thành một cấp số cộng với số hạng đầu $u_1 = 18$ và công sai $d = 2$.", "is_correct": True, "explanation": "Mỗi hàng sau tăng đều 2 ghế so với hàng liền trước."},
+                    {"label": "b", "statement": "Hàng ghế thứ 10 của rạp chiếu phim có đúng 36 ghế.", "is_correct": True, "explanation": "$u_{10} = u_1 + 9d = 18 + 9 \\times 2 = 36$ ghế."},
+                    {"label": "c", "statement": "Tổng sức chứa của toàn bộ 20 hàng ghế trong rạp là 700 ghế.", "is_correct": False, "explanation": "$S_{20} = \\frac{20}{2}(2\\cdot 18 + 19\\cdot 2) = 10 \\times 74 = 740$ ghế (không phải 700 ghế)."},
+                    {"label": "d", "statement": "Nếu rạp muốn nâng tổng sức chứa lên trên 800 ghế mà giữ nguyên quy luật tăng 2 ghế mỗi hàng từ $u_1 = 18$ thì cần lắp thêm ít nhất 2 hàng ghế nữa.", "is_correct": True, "explanation": "$u_{21} = 58 \\Rightarrow S_{21} = 798 < 800$; $u_{22} = 60 \\Rightarrow S_{22} = 858 > 800$, nên cần ít nhất 2 hàng."}
+                ],
+                "explanation": "Ứng dụng cấp số cộng trong bài toán thiết kế kiến trúc."
+            },
+            {
+                "question": "Trong một nghiên cứu về dao động của con lắc đồng hồ, góc lệch $\\alpha(t)$ (đơn vị: radian) của thanh treo tại thời điểm $t$ giây ($t \\ge 0$) được mô hình hóa bởi hàm số lượng giác $\\alpha(t) = 0{,}2 \\cos(2\\pi t)$. Các kỹ sư khảo sát trạng thái chuyển động của con lắc trong những giây đầu tiên.",
+                "sub_items": [
+                    {"label": "a", "statement": "Biên độ dao động cực đại của góc lệch là $0{,}2\\text{ rad}$.", "is_correct": True, "explanation": "Vì $-1 \\le \\cos(2\\pi t) \\le 1$ nên $|\\alpha(t)| \\le 0{,}2$."},
+                    {"label": "b", "statement": "Chu kỳ dao động của con lắc là $T = 1\\text{ giây}$.", "is_correct": True, "explanation": "Chu kỳ $T = \\frac{2\\pi}{\\omega} = \\frac{2\\pi}{2\\pi} = 1\\text{ giây}$."},
+                    {"label": "c", "statement": "Tại thời điểm $t = 0{,}5\\text{ giây}$, con lắc đi qua vị trí cân bằng ($\\alpha = 0$).", "is_correct": False, "explanation": "$\\alpha(0{,}5) = 0{,}2\\cos(\\pi) = -0{,}2\\text{ rad}$ (đạt biên âm, không phải vị trí cân bằng)."},
+                    {"label": "d", "statement": "Vận tốc góc tức thời $\\alpha'(t)$ của thanh treo đạt giá trị bằng $0$ tại các thời điểm $t = 0{,}5k$ ($k \\in \\mathbb{N}$).", "is_correct": True, "explanation": "$\\alpha'(t) = -0{,}4\\pi \\sin(2\\pi t) = 0 \\Leftrightarrow 2\\pi t = k\\pi \\Leftrightarrow t = 0{,}5k$."}
+                ],
+                "explanation": "Ứng dụng hàm số lượng giác và đạo hàm trong mô hình dao động."
             }
         ],
         "toán_12": [
@@ -2099,14 +2181,24 @@ def heal_tf_offline(q: Part2Question, subject: str, index: int = 0, grade: str =
         ],
         "vật": [
             {
-                "question": "Xét các hiện tượng và định luật trong cơ học, dao động và sóng cơ:",
+                "question": "Trong phòng thí nghiệm Vật lí, một nhóm học sinh khảo sát dao động điều hòa của một con lắc lò xo nằm ngang gồm vật nhỏ có khối lượng $m = 100\\text{ g}$ gắn vào lò xo nhẹ có độ cứng $k = 40\\text{ N/m}$. Nhóm kéo vật lệch khỏi vị trí cân bằng một đoạn $5\\text{ cm}$ rồi thả nhẹ không vận tốc đầu (lấy $\\pi^2 \\approx 10$).",
                 "sub_items": [
-                    {"label": "a", "statement": "Trong dao động điều hòa, gia tốc luôn biến thiên ngược pha với li độ.", "is_correct": True, "explanation": "$a = -\\omega^2 x$, dấu trừ thể hiện gia tốc ngược pha với li độ."},
-                    {"label": "b", "statement": "Cơ năng của con lắc lò xo dao động điều hòa biến thiên tuần hoàn theo thời gian.", "is_correct": False, "explanation": "Cơ năng được bảo toàn, chỉ có thế năng và động năng biến thiên tuần hoàn."},
-                    {"label": "c", "statement": "Sóng âm truyền nhanh nhất trong chất rắn và không truyền được trong chân không.", "is_correct": True, "explanation": "Sóng cơ cần môi trường vật chất để lan truyền, tốc độ: Rắn > Lỏng > Khí."},
-                    {"label": "d", "statement": "Hai nguồn kết hợp là hai nguồn dao động cùng phương, cùng tần số và có hiệu số pha không đổi theo thời gian.", "is_correct": True, "explanation": "Đúng theo định nghĩa hai nguồn kết hợp trong giao thoa sóng."}
+                    {"label": "a", "statement": "Trong dao động điều hòa, gia tốc của vật luôn biến thiên ngược pha với li độ.", "is_correct": True, "explanation": "$a = -\\omega^2 x$, dấu trừ thể hiện gia tốc ngược pha với li độ."},
+                    {"label": "b", "statement": "Cơ năng của con lắc lò xo dao động điều hòa biến thiên tuần hoàn theo thời gian.", "is_correct": False, "explanation": "Khi bỏ qua ma sát, cơ năng được bảo toàn và không đổi theo thời gian."},
+                    {"label": "c", "statement": "Tần số góc dao động riêng của con lắc là $\\omega = 20\\text{ rad/s}$.", "is_correct": True, "explanation": "$\\omega = \\sqrt{k/m} = \\sqrt{40/0{,}1} = 20\\text{ rad/s}$."},
+                    {"label": "d", "statement": "Tốc độ cực đại của vật khi đi qua vị trí cân bằng là $1\\text{ m/s}$.", "is_correct": True, "explanation": "$v_{\\max} = \\omega A = 20 \\times 0{,}05 = 1\\text{ m/s}$."}
                 ],
-                "explanation": "Hiện tượng dao động điều hòa và sóng cơ học."
+                "explanation": "Thí nghiệm khảo sát dao động điều hòa của con lắc lò xo."
+            },
+            {
+                "question": "Một kỹ sư nhiệt học thực hiện thí nghiệm làm nóng đẳng áp một khối khí lý tưởng chứa trong xi-lanh có pít-tông chuyển động tự do không ma sát. Ban đầu ở nhiệt độ $27^\\circ\\text{C}$, khối khí chiếm thể tích $2\\text{ lít}$ dưới áp suất khí quyển không đổi $10^5\\text{ Pa}$. Sau khi truyền nhiệt lượng, pít-tông dịch chuyển làm thể tích khí tăng lên $3\\text{ lít}$.",
+                "sub_items": [
+                    {"label": "a", "statement": "Nhiệt độ tuyệt đối ban đầu của khối khí theo thang Kelvin là $300\\text{ K}$.", "is_correct": True, "explanation": "$T_1 = 27 + 273 = 300\\text{ K}$."},
+                    {"label": "b", "statement": "Theo định luật Charles trong quá trình đẳng áp, thể tích tỉ lệ nghịch với nhiệt độ tuyệt đối.", "is_correct": False, "explanation": "Trong quá trình đẳng áp, thể tích tỉ lệ thuận với nhiệt độ tuyệt đối ($V_1/T_1 = V_2/T_2$)."},
+                    {"label": "c", "statement": "Công mà khối khí đã thực hiện để đẩy pít-tông giãn nở từ $2\\text{ lít}$ lên $3\\text{ lít}$ có độ lớn là $100\\text{ J}$.", "is_correct": True, "explanation": "$A = p\\Delta V = 10^5 \\times (3 - 2)\\times 10^{-3} = 100\\text{ J}$."},
+                    {"label": "d", "statement": "Nhiệt độ tuyệt đối của khối khí ở trạng thái cuối đạt $450\\text{ K}$.", "is_correct": True, "explanation": "$T_2 = T_1 \\cdot \\frac{V_2}{V_1} = 300 \\times \\frac{3}{2} = 450\\text{ K}$."}
+                ],
+                "explanation": "Định luật Charles, nguyên lý I nhiệt động lực học và công giãn nở đẳng áp."
             }
         ],
         "gdqp": [
@@ -2386,8 +2478,12 @@ def heal_tf_offline(q: Part2Question, subject: str, index: int = 0, grade: str =
 
     matched_template = None
     q_stem_lower = (q.question or "").lower()
+    used_norm = used_stems or set()
     for tmpl in chosen_list:
         t_q = tmpl.get("question", "").lower()
+        t_key = re.sub(r"\s+", " ", t_q.strip())[:70]
+        if not force_replace and t_key in used_norm:
+            continue
         if "hải đăng" in q_stem_lower and "hải đăng" in t_q:
             matched_template = tmpl
             break
@@ -2404,20 +2500,28 @@ def heal_tf_offline(q: Part2Question, subject: str, index: int = 0, grade: str =
             matched_template = tmpl
             break
 
-    chosen_template = matched_template if matched_template else chosen_list[index % len(chosen_list)]
+    if matched_template:
+        chosen_template = matched_template
+    else:
+        avail_templates = [
+            tmpl for tmpl in chosen_list
+            if re.sub(r"\s+", " ", (tmpl.get("question") or "").strip().lower())[:70] not in used_norm
+            and re.sub(r"\s+", " ", (tmpl.get("question") or "").strip().lower())[:70] != re.sub(r"\s+", " ", q_stem_lower.strip())[:70]
+        ]
+        if not avail_templates:
+            avail_templates = chosen_list
+        chosen_template = random.choice(avail_templates)
 
     # 1. Check question stem and contextual coherence
     context_mismatched, mismatch_reason = is_tf_context_mismatched(q.question or "", q.sub_items or [])
     stem_bad, _ = is_question_stem_defective(q.question or "")
     out_scope_stem, _ = is_math_out_of_scope_for_grade(q.question or "", grade)
     q_text = (q.question or "").strip()
-    is_dry_or_simple = len(q_text.split()) < 25 or any(pat in q_text.lower() for pat in [
-        "xét các phát biểu", "xét tính đúng sai", "cho các khẳng định", "khẳng định nào sau đây", "về khái niệm và đặc trưng"
-    ])
+    is_dry_or_simple = is_dry_or_simple_tf_stem(q_text, grade=grade, subject=subject)
     
     sub_labels = ["a", "b", "c", "d"]
     should_replace_entire = (
-        stem_bad or out_scope_stem or not q.question or len(q_text) < 5 or
+        force_replace or stem_bad or out_scope_stem or not q.question or len(q_text) < 5 or
         re.search(r"đang cập nhật", q_text, re.IGNORECASE) or is_dry_or_simple or context_mismatched
     )
 
@@ -3199,11 +3303,17 @@ async def audit_and_verify_exam(
             exam.part1_mcq[i] = heal_mcq_offline(q, exam.subject, i, grade=exam.grade)
             notes.append(f"Câu {q.id} (Phần I): Đã tự động chuẩn hóa câu hỏi và phương án môn {exam.subject}.")
             
+    seen_tf_final = set()
     for i, q in enumerate(exam.part2_tf):
         is_bad, reason = is_tf_defective(q, grade=exam.grade, subject=exam.subject)
-        if is_bad:
-            exam.part2_tf[i] = heal_tf_offline(q, exam.subject, i, exam.grade)
+        tf_key = re.sub(r"\s+", " ", (q.question or "").strip().lower())[:70]
+        is_dup = len(tf_key) > 15 and tf_key in seen_tf_final
+        if is_bad or is_dup:
+            exam.part2_tf[i] = heal_tf_offline(q, exam.subject, i, exam.grade, used_stems=seen_tf_final, force_replace=is_dup)
             notes.append(f"Câu {q.id} (Phần II): Đã tự động chuẩn hóa đề bài và 4 mệnh đề Đúng/Sai thực tế môn {exam.subject}.")
+        new_key = re.sub(r"\s+", " ", (exam.part2_tf[i].question or "").strip().lower())[:70]
+        if len(new_key) > 15:
+            seen_tf_final.add(new_key)
 
     for i, q in enumerate(exam.part3_short):
         is_bad, reason = is_short_defective(q, grade=exam.grade)
@@ -3221,19 +3331,26 @@ async def audit_and_verify_exam(
             o.label = ["A", "B", "C", "D"][idx_o]
             o.text = normalize_latex_delimiters(o.text)
             
+    seen_tf_pass5 = set()
     for idx_p2, q in enumerate(exam.part2_tf):
         q.question = normalize_latex_delimiters(q.question)
-        if not q.question or len(q.question.strip()) < 5 or is_question_stem_defective(q.question)[0] or is_dry_or_simple_tf_stem(q.question, grade=exam.grade):
-            exam.part2_tf[idx_p2] = heal_tf_offline(q, exam.subject, idx_p2, exam.grade)
+        tf_key = re.sub(r"\s+", " ", (q.question or "").strip().lower())[:70]
+        is_dup = len(tf_key) > 15 and tf_key in seen_tf_pass5
+        if is_dup or not q.question or len(q.question.strip()) < 5 or is_question_stem_defective(q.question)[0] or is_dry_or_simple_tf_stem(q.question, grade=exam.grade, subject=exam.subject):
+            exam.part2_tf[idx_p2] = heal_tf_offline(q, exam.subject, idx_p2, exam.grade, used_stems=seen_tf_pass5, force_replace=is_dup)
             notes.append(f"Câu {q.id} (Phần II): Đã tự động nâng cấp từ câu hỏi đơn giản/lý thuyết suông thành bài toán tình huống thực tế hấp dẫn môn {exam.subject}.")
             q = exam.part2_tf[idx_p2]
             
         # Guarantee 4 valid sub_items and contextual alignment
         ctx_mismatched, ctx_err = is_tf_context_mismatched(q.question, q.sub_items)
         if ctx_mismatched or len(q.sub_items) != 4 or any(len(s.statement.strip()) < 5 or "đang cập nhật" in s.statement.lower() for s in q.sub_items):
-            exam.part2_tf[idx_p2] = heal_tf_offline(q, exam.subject, idx_p2, exam.grade)
+            exam.part2_tf[idx_p2] = heal_tf_offline(q, exam.subject, idx_p2, exam.grade, used_stems=seen_tf_pass5)
             notes.append(f"Câu {q.id} (Phần II): Đã tự động sửa lỗi lệch pha giữa đề bài và các ý con, đồng bộ bối cảnh môn {exam.subject}.")
             q = exam.part2_tf[idx_p2]
+
+        final_k = re.sub(r"\s+", " ", (q.question or "").strip().lower())[:70]
+        if len(final_k) > 15:
+            seen_tf_pass5.add(final_k)
             
         # Guarantee 1 to 3 True items (never all True or all False)
         true_count = sum(1 for s in q.sub_items if s.is_correct)

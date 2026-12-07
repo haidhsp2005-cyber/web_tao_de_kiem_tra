@@ -399,11 +399,11 @@ async def discover_gemini_models(client: httpx.AsyncClient, api_key: str) -> Lis
 
 async def generate_with_gemini(prompt: str, api_key: str, model: str = "auto") -> str:
     headers = {"Content-Type": "application/json"}
-    payload = {
+    base_payload = {
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {
-            "temperature": 0.7,
-            "maxOutputTokens": 8192,
+            "temperature": 0.75,
+            "maxOutputTokens": 16384,
             "responseMimeType": "application/json"
         },
         "safetySettings": [
@@ -420,10 +420,10 @@ async def generate_with_gemini(prompt: str, api_key: str, model: str = "auto") -
         if model and model not in ("auto", "default", ""):
             candidate_models.append(model)
             
-        # Priority: active high-speed reasoning models on Google AI Studio
+        # Priority: fast modern Gemini 3.x models on Google AI Studio
         for pref in [
-            "gemini-3.5-flash",
             "gemini-3.6-flash",
+            "gemini-3.5-flash",
             "gemini-flash-lite-latest",
             "gemini-3.5-flash-lite",
             "gemini-3-flash-preview",
@@ -438,8 +438,16 @@ async def generate_with_gemini(prompt: str, api_key: str, model: str = "auto") -
 
         for cand_model in candidate_models:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{cand_model}:generateContent?key={api_key}"
+            # Configure LOW thinking level for Gemini 3.x / 4.x models to avoid 40-70s timeouts and token truncation
+            payload = json.loads(json.dumps(base_payload))
+            if any(tag in cand_model for tag in ("3.5", "3.6", "3.7", "3.8", "3-", "3.1", "4-")):
+                payload["generationConfig"]["thinkingConfig"] = {"thinkingLevel": "LOW"}
+
             try:
                 response = await client.post(url, headers=headers, json=payload)
+                if response.status_code == 400 and "thinking" in response.text.lower() and "thinkingConfig" in payload["generationConfig"]:
+                    del payload["generationConfig"]["thinkingConfig"]
+                    response = await client.post(url, headers=headers, json=payload)
             except Exception as net_err:
                 last_error = f"Lỗi kết nối mạng ({cand_model}): {str(net_err)}"
                 continue
@@ -3875,6 +3883,76 @@ def ensure_exam_cognitive_levels(exam: ExamStructure, matrix_spec: Optional[Any]
 
     return exam
 
+def _build_part2_diversity_hint(subject: str, grade: str, num_part2: int) -> str:
+    """Tạo gợi ý bối cảnh đa dạng ngẫu nhiên theo phiên để Phần II Đúng/Sai không bị lặp kịch bản khi tạo bằng prompt."""
+    if num_part2 <= 0:
+        return ""
+    sub = (subject or "").lower()
+    if "toán" in sub:
+        pool = [
+            "kế hoạch vận tải logistics & chi phí nhiên liệu",
+            "thiết kế kiến trúc mái vòm / cầu treo / cổng parabol",
+            "mô hình tăng trưởng vi sinh vật / dược động học y tế",
+            "quy hoạch nông nghiệp công nghệ cao / hệ thống tưới nhỏ giọt",
+            "tối ưu hóa công suất pin năng lượng mặt trời / tua-bin gió",
+            "định vị trạm thu phát sóng 5G / hàng không / cứu hộ biển",
+            "bài toán tài chính lãi kép / khấu hao tài sản / bảo hiểm",
+            "thống kê chất lượng dây chuyền sản xuất / kiểm định mẫu",
+            "chuyển động tên lửa / tàu cao tốc / dòng chảy thủy lực",
+            "tối ưu thể tích bể chứa / bao bì công nghiệp / hộp đựng",
+        ]
+    elif "tin" in sub:
+        pool = [
+            "hệ thống điểm danh / thư viện thông minh bằng nhận diện khuôn mặt",
+            "mạng nội bộ doanh nghiệp / phòng máy trường học và phân quyền truy cập",
+            "trang web giới thiệu lễ hội địa phương / báo tường điện tử HTML & CSS",
+            "bảo mật tài khoản ngân hàng số / phòng chống lừa đảo OTP và Ransomware",
+            "quản lý hiệu năng máy tính văn phòng / sao lưu đám mây nhiều nhóm",
+            "tìm kiếm học liệu số nâng cao và kiểm chứng độ tin cậy thông tin AI",
+            "cơ sở dữ liệu quản lý mượn trả sách / hồ sơ bệnh án / bán hàng trực tuyến",
+            "giám sát môi trường IoT trong nhà kính nông nghiệp thông minh",
+        ]
+    elif any(k in sub for k in ["lý", "lí"]):
+        pool = [
+            "thí nghiệm đo cảm ứng từ / khung dây quay trong máy phát điện",
+            "chu trình nhiệt động lực học của động cơ nhiệt / tủ lạnh",
+            "hệ thống giảm xóc ô tô / dao động cưỡng bức và cộng hưởng cầu",
+            "giao thoa sóng âm / sóng ánh sáng đo bước sóng trong phòng lab",
+            "truyền tải điện năng đi xa và máy biến áp lưới điện quốc gia",
+            "ứng dụng đồng vị phóng xạ trong chẩn đoán y khoa / khảo cổ học",
+        ]
+    elif "hóa" in sub:
+        pool = [
+            "quy trình tổng hợp este hương liệu / xà phòng hóa chất béo",
+            "pin điện hóa / ắc quy xe điện và bảo vệ chống ăn mòn kim loại",
+            "xử lý nước cứng / khử khí thải SO2 công nghiệp",
+            "chuẩn độ dung dịch axit - bazơ xác định nồng độ mẫu thực phẩm",
+            "lên men tinh bột / phản ứng tráng gương sản xuất gương soi",
+        ]
+    elif "anh" in sub or "english" in sub:
+        pool = [
+            "urban green spaces and sustainable cities",
+            "digital citizenship and youth mental wellbeing",
+            "cultural heritage preservation through virtual museums",
+            "circular economy and ocean plastic reduction",
+            "lifelong learning and future workplace skills",
+            "space exploration and satellite climate monitoring",
+        ]
+    else:
+        pool = [
+            "dự án nghiên cứu khoa học ứng dụng tại địa phương",
+            "tình huống thực tế trong sản xuất và công nghệ hiện đại",
+            "phân tích số liệu thống kê thực nghiệm qua nhiều giai đoạn",
+            "bảo vệ môi trường, phát triển bền vững và an toàn cộng đồng",
+            "tình huống pháp lý - văn hóa ứng xử đời sống đương đại",
+        ]
+    picks = random.sample(pool, min(len(pool), max(2, num_part2)))
+    return (
+        "- GỢI Ý ĐA DẠNG HÓA BỐI CẢNH PHẦN II (mỗi câu 1 lĩnh vực khác hẳn nhau, TUYỆT ĐỐI KHÔNG lặp lại bối cảnh giữa các câu hay chép lại ví dụ mẫu): "
+        + "; ".join(f"Câu {i+1}: [{p}]" for i, p in enumerate(picks[:num_part2]))
+        + ".\n"
+    )
+
 async def generate_exam(request: GenerateRequest) -> ExamStructure:
     keys = extract_api_keys(request)
     
@@ -3905,7 +3983,7 @@ async def generate_exam(request: GenerateRequest) -> ExamStructure:
         f"QUY ĐỊNH BẮT BUỘC VỀ SỐ LƯỢNG CÂU HỎI:\n"
         f"- PHẦN I (Trắc nghiệm nhiều lựa chọn): BẮT BUỘC TẠO ĐỦ {request.num_part1} CÂU (id từ 1 đến {request.num_part1}). TUYỆT ĐỐI KHÔNG TỰ Ý DỪNG Ở 12 HAY 18 CÂU NẾU YÊU CẦU LỚN HƠN. Phải tạo đủ {request.num_part1} câu trong mảng 'part1_mcq'!\n"
         f"- PHẦN II (Trắc nghiệm Đúng/Sai): BẮT BUỘC TẠO ĐỦ {request.num_part2} CÂU trong mảng 'part2_tf' (đánh số id từ 1 đến {request.num_part2}).\n"
-        f"  * NGUYÊN TẮC BẮT BUỘC VỀ NGỮ CẢNH: MỖI CÂU BẮT BUỘC CÓ ĐỀ BÀI LÀ BỐI CẢNH/TÌNH HUỐNG THỰC TẾ HẤP DẪN (40-100 từ, có dữ liệu/đoạn mã/bảng số liệu/dự án cụ thể), kèm 4 ý con a, b, c, d phân hóa từ Biết -> Hiểu -> Vận dụng -> Vận dụng. TUYỆT ĐỐI KHÔNG ra đề cộc lốc lý thuyết suông!\n"
+        f"  * NGUYÊN TẮC BẮT BUỘC VỀ NGỮ CẢNH: MỖI CÂU BẮT BUỘC CÓ ĐỀ BÀI LÀ BỐI CẢNH/TÌNH HUỐNG THỰC TẾ HẤP DẪN (45-110 từ, có dữ liệu/đoạn mã/bảng số liệu/dự án cụ thể), kèm 4 ý con a, b, c, d phân hóa từ Biết -> Hiểu -> Vận dụng -> Vận dụng. Các câu trong Phần II BẮT BUỘC phải mang bối cảnh hoàn toàn khác nhau, không được trùng lặp ý tưởng hay mô-típ!\n"
         f"- PHẦN III (Trả lời ngắn): BẮT BUỘC TẠO ĐỦ {request.num_part3} CÂU trong mảng 'part3_short'.\n"
         f"- PHẦN IV (Tự luận): BẮT BUỘC TẠO ĐỦ {request.num_essay} CÂU trong mảng 'part4_essay'.\n"
     )
@@ -4301,10 +4379,12 @@ async def generate_exam(request: GenerateRequest) -> ExamStructure:
 
     import uuid, time
     gen_entropy = uuid.uuid4().hex[:6]
+    p2_diversity = _build_part2_diversity_hint(request.subject, str(request.grade), request.num_part2)
     user_prompt += (
         f"\n\n🎲 YÊU CẦU ĐỔI MỚI & TÍNH ĐỘC BẢN CHO TỪNG LẦN TẠO ĐỀ (Phiên #{gen_entropy} - {int(time.time())}):\n"
-        f"- Mỗi lần người dùng bấm nút tạo đề là một phiên độc lập. BẮT BUỘC biên soạn một bộ đề thi MỚI HOÀN TOÀN, không sao chép lại nguyên văn câu chữ của các phiên trước.\n"
-        f"- Hãy đổi mới ngữ cảnh tình huống thực tế, đổi mới số liệu bài toán, câu hỏi dẫn dắt và góc độ đánh giá nhưng vẫn bám sát 100% chuẩn kiến thức kỹ năng của ma trận."
+        f"- Mỗi lần người dùng bấm nút tạo đề là một phiên độc lập. BẮT BUỘC biên soạn một bộ đề thi MỚI HOÀN TOÀN, không sao chép lại nguyên văn câu chữ hoặc lặp lại cùng một kịch bản mẫu (như 'doanh nghiệp sản xuất thiết bị điện tử', 'bồn chứa hình trụ', 'Google Drive') của các phiên trước.\n"
+        f"{p2_diversity}"
+        f"- Hãy đổi mới ngữ cảnh tình huống thực tế, đổi mới số liệu bài toán, câu hỏi dẫn dắt và góc độ đánh giá nhưng vẫn bám sát 100% chuẩn kiến thức kỹ năng."
     )
 
     full_prompt = (
@@ -4466,7 +4546,18 @@ async def generate_exam(request: GenerateRequest) -> ExamStructure:
         if missing_p1 > 0:
             completion_instructions.append(f"- BẮT BUỘC TẠO ĐỦ ĐÚNG {missing_p1} CÂU PHẦN I (Trắc nghiệm 4 lựa chọn A, B, C, D). Mỗi câu có 4 phương án độc lập và trường 'answer' ('A'/'B'/'C'/'D').")
         if missing_p2 > 0:
-            completion_instructions.append(f"- BẮT BUỘC TẠO ĐỦ ĐÚNG {missing_p2} CÂU PHẦN II (Trắc nghiệm Đúng/Sai). Mỗi câu gồm đề bài và đúng 4 ý a, b, c, d (is_correct: true/false, có từ 1 đến 3 ý đúng).")
+            existing_p2_snips = [
+                (q.get("question", "")[:90] + "...") for q in normalized.get("part2_tf", []) if q.get("question")
+            ]
+            avoid_note = (
+                f" TUYỆT ĐỐI KHÔNG lặp lại ngữ cảnh các câu đã có: {existing_p2_snips}."
+                if existing_p2_snips else ""
+            )
+            completion_instructions.append(
+                f"- BẮT BUỘC TẠO ĐỦ ĐÚNG {missing_p2} CÂU PHẦN II (Trắc nghiệm Đúng/Sai). "
+                f"Mỗi câu BẮT BUỘC phải có đề bài dẫn là TÌNH HUỐNG THỰC TẾ HẤP DẪN (50-100 từ, có số liệu/dữ kiện cụ thể) "
+                f"và đúng 4 ý a, b, c, d bám sát tình huống đó (is_correct: true/false, luôn có 1 đến 3 ý đúng).{avoid_note}"
+            )
         if missing_p3 > 0:
             completion_instructions.append(f"- BẮT BUỘC TẠO ĐỦ ĐÚNG {missing_p3} CÂU PHẦN III (Trả lời ngắn). Điền đáp số ngắn gọn.")
         if missing_essay > 0:
@@ -4483,7 +4574,7 @@ YÊU CẦU:
 Chỉ trả về DUY NHẤT một chuỗi JSON hợp lệ theo cấu trúc các phần cần bổ sung:
 {{
   {"\"part1_mcq\": [ {\"id\": 1, \"question\": \"Câu hỏi trắc nghiệm...\", \"options\": [{\"label\": \"A\", \"text\": \"Phương án A\"}, {\"label\": \"B\", \"text\": \"Phương án B\"}, {\"label\": \"C\", \"text\": \"Phương án C\"}, {\"label\": \"D\", \"text\": \"Phương án D\"}], \"answer\": \"A\", \"explanation\": \"Giải thích ngắn\"} ]," if missing_p1 > 0 else ""}
-  {"\"part2_tf\": [ {\"id\": 1, \"question\": \"Câu hỏi đúng sai...\", \"sub_items\": [{\"label\": \"a\", \"statement\": \"Mệnh đề a...\", \"is_correct\": true, \"explanation\": \"Giải thích\"}, {\"label\": \"b\", \"statement\": \"Mệnh đề b...\", \"is_correct\": false, \"explanation\": \"Giải thích\"}, {\"label\": \"c\", \"statement\": \"Mệnh đề c...\", \"is_correct\": true, \"explanation\": \"Giải thích\"}, {\"label\": \"d\", \"statement\": \"Mệnh đề d...\", \"is_correct\": false, \"explanation\": \"Giải thích\"}], \"explanation\": \"Hướng dẫn\"} ]," if missing_p2 > 0 else ""}
+  {"\"part2_tf\": [ {\"id\": 1, \"question\": \"Đoạn ngữ cảnh tình huống thực tế cụ thể (50-100 từ) với số liệu/dữ kiện rõ ràng...\", \"sub_items\": [{\"label\": \"a\", \"statement\": \"Mệnh đề a...\", \"is_correct\": true, \"explanation\": \"Giải thích\"}, {\"label\": \"b\", \"statement\": \"Mệnh đề b...\", \"is_correct\": false, \"explanation\": \"Giải thích\"}, {\"label\": \"c\", \"statement\": \"Mệnh đề c...\", \"is_correct\": true, \"explanation\": \"Giải thích\"}, {\"label\": \"d\", \"statement\": \"Mệnh đề d...\", \"is_correct\": false, \"explanation\": \"Giải thích\"}], \"explanation\": \"Hướng dẫn\"} ]," if missing_p2 > 0 else ""}
   {"\"part3_short\": [ {\"id\": 1, \"question\": \"Câu hỏi ngắn...\", \"answer\": \"10\", \"explanation\": \"Giải thích\"} ]," if missing_p3 > 0 else ""}
   {"\"part4_essay\": [ {\"id\": 1, \"question\": \"Câu tự luận...\", \"points\": 1.0, \"answer\": \"Tóm tắt kết quả\", \"explanation\": \"- Ý 1\\n- Ý 2\"} ]" if missing_essay > 0 else ""}
 }}
@@ -4539,13 +4630,39 @@ Chỉ trả về DUY NHẤT một chuỗi JSON hợp lệ theo cấu trúc các 
         item["id"] = idx + 1
         normalized["part1_mcq"].append(item)
 
-    # Part 2 Fallback Guarantee
+    # Part 2 Fallback Guarantee (diversified, deduplicated, subject-accurate)
+    seen_p2_stems = {
+        re.sub(r"\s+", " ", (q.get("question") or "").strip().lower())[:70]
+        for q in normalized.get("part2_tf", []) if q.get("question")
+    }
+    has_dedicated_mock = any(k in request.subject.lower() for k in [
+        "toán", "khtn", "khoa học tự nhiên", "khxh", "khoa học xã hội",
+        "tin", "informatics", "lý", "lí", "hóa", "sinh", "gdqp", "quân sự", "quốc phòng",
+        "anh", "english", "mỹ thuật", "my thuat", "hội họa", "âm nhạc", "am nhac", "music", "nhạc"
+    ])
+    mock_p2_pool = [q.model_dump() for q in (fallback_bank.part2_tf or [])] if has_dedicated_mock else []
+    random.shuffle(mock_p2_pool)
     while num_p2_needed > 0 and len(normalized["part2_tf"]) < num_p2_needed:
         idx = len(normalized["part2_tf"])
-        bank_idx = idx % len(fallback_bank.part2_tf)
-        item = fallback_bank.part2_tf[bank_idx].model_dump()
-        item["id"] = idx + 1
-        normalized["part2_tf"].append(item)
+        picked_item = None
+        for cand in mock_p2_pool:
+            c_key = re.sub(r"\s+", " ", (cand.get("question") or "").strip().lower())[:70]
+            if c_key not in seen_p2_stems:
+                picked_item = dict(cand)
+                seen_p2_stems.add(c_key)
+                break
+        if picked_item is None:
+            healed_p2 = heal_tf_offline(
+                Part2Question(id=idx + 1, question="", sub_items=[]),
+                request.subject, idx, str(request.grade),
+                used_stems=seen_p2_stems, force_replace=True
+            )
+            picked_item = healed_p2.model_dump()
+            h_key = re.sub(r"\s+", " ", (picked_item.get("question") or "").strip().lower())[:70]
+            if h_key:
+                seen_p2_stems.add(h_key)
+        picked_item["id"] = idx + 1
+        normalized["part2_tf"].append(picked_item)
 
     # Part 3 Fallback Guarantee
     while num_p3_needed > 0 and len(normalized["part3_short"]) < num_p3_needed:
